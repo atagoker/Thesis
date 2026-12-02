@@ -1,0 +1,50 @@
+{
+  "date": "2026-10-25",
+  "scope": "Recorded-file demonstrations and exact replay, not a new independent accuracy study",
+  "predictions": [
+    {
+      "session": "20261025_145352_predict_cfb18301",
+      "bearing": "K006",
+      "predicted_class": "healthy",
+      "score": 0.004852592945098877,
+      "windows": 31,
+      "device": "cuda",
+      "same_saved_checkpoint": "a88475126da92baa3c69e6540cf83063f8ad0f80f8d88909d05dff0b5344f37d",
+      "source_hashes_verified": true
+    },
+    {
+      "session": "20261025_145553_predict_44d58153",
+      "bearing": "KA22",
+      "predicted_class": "faulty",
+      "score": 0.8903077244758606,
+      "windows": 31,
+      "device": "cuda",
+      "same_saved_checkpoint": "a88475126da92baa3c69e6540cf83063f8ad0f80f8d88909d05dff0b5344f37d",
+      "source_hashes_verified": true
+    }
+  ],
+  "training": {
+    "session": "C:\\Users\\TUF Gaming\\Documents\\Thesis\\outputs\\desktop_sessions\\20261025_145758_train_8007a4bf",
+    "target": "N09_M07_F10",
+    "seed": 7,
+    "epochs": 10,
+    "updates": 730,
+    "target_labels_used": false,
+    "teacher_tensor_max_difference": 0.0,
+    "exact_teacher_tensor_match": true,
+    "source_batch_sequence_match": true,
+    "final_source_loss": 0.08229321235304507,
+    "final_acceptance": 0.7100065832784727,
+    "final_source_validation_f1": 0.4444444444444444,
+    "interpretation": "Acceptance is pseudo-label coverage. Source validation F1 is not target test accuracy."
+  },
+  "visual_review": {
+    "healthy": "Settings and decision correct. Lower window-score plot extends below the visible viewport.",
+    "faulty": "Settings, filename, score and displayed decisions correct. Lower plot partially clipped.",
+    "mid_training": "Epoch and batch counts describe the active batch. Acceptance and curves describe completed epochs.",
+    "complete": "Ten epochs, 730 updates, acceptance 71.0%, source validation F1 44.4% match saved history.",
+    "experiments": "Saved three-seed reduced-speed summary, not an evaluation of the newly created checkpoint.",
+    "overview": "No new student overview capture. The generic overview is omitted from the final deck."
+  },
+  "conclusion": "No numerical rerun needed for these demonstrations. Optional recapture of the full prediction plot would improve layout only."
+}
