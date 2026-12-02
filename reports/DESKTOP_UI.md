@@ -1,6 +1,6 @@
-# AtaScope 1.0 native desktop application
+# AtaScope 1.0.1 native desktop application
 
-Updated: 25 November 2026.
+Updated: 2 December 2026.
 
 AtaScope is a native Qt Widgets application for this thesis. It opens as a normal
 Windows desktop window, with a near-black background and cyan, green, purple and
@@ -50,27 +50,33 @@ cd "C:\Users\TUF Gaming\Documents\Thesis"
    prepared, unlabeled target archives; see [the data guide](PADERBORN_START_HERE.md).
    A checkout without data can open the app and view the saved study, but cannot
    run the real demonstration without the required inputs.
-3. Open **Overview → Healthy demo → Run prediction**. This selects the Paderborn
+3. Check that the **Overview** reports that prediction and training files were
+   found. If anything is missing, open **Demo & help → Show Details**. The
+   saved Experiments view remains usable without the demo inputs.
+4. Open **Overview → Healthy demo → Run prediction**. This selects the Paderborn
    reduced-speed condition, seed 7, the saved teacher–student model and K006.
    Show **Waveform** then **Window scores**. The demo model scores K006 about
    **0.0049** and decides healthy.
-4. Select **Faulty example** and run again without changing the model. KA22 scores
+5. Select **Faulty example** and run again without changing the model. KA22 scores
    about **0.8903** and is classified faulty. These are two known demo recordings,
    not an independent accuracy study.
-5. Open **Live commissioning** and select reduced speed, seed 7 and 10 epochs.
+6. Open **Live commissioning** and select reduced speed, seed 7 and 10 epochs.
    Start training and explain that the teacher's accepted predictions are
    provisional labels. The progress display runs on real updates. True target
    labels are not used, and acceptance is not accuracy.
-6. Show **Saved sessions**, select the completed run and click **Export report ZIP**
+7. Show **Saved sessions**, select the completed run and click **Export report ZIP**
    or **Use teacher model**. Then open **Experiments** and compare teacher–student
-   with the matched source EMA control. **Save PNG** works on all five views.
+   with the matched source EMA control. Use **Show all four methods** if asked
+   how much the model improved over its starting point. **Save PNG** works on all five views.
 
 ## What each screen does
 
 **Overview** shows the actual PyTorch/CUDA device, NVIDIA GPU utilization and
 memory telemetry where available, the Paderborn audit count and saved experimental
-metrics. Those study metrics are labeled as saved results. They do not animate
-or change to impersonate a live training run.
+metrics. Its demo check looks for the known healthy/faulty recordings, the saved
+teacher and the default live run's training files. It checks file presence only;
+the worker checks contents and training provenance when the run starts. The
+saved study metrics do not change during a live training run.
 
 **Signal & prediction** lets you choose a MATLAB recording and a model. Paderborn
 uses the existing `vibration_1` loader and binary checkpoints. CWRU uses four-class
@@ -111,10 +117,14 @@ the diagnostic student is also retained. These interactive runs do not perform
 target-label evaluation and do not replace or add scientific claims to the
 published fixed study.
 
-**Experiments** displays all four methods by target condition with the original
-recording-level means and seed standard deviations. Poor results and the matched
-EMA comparison remain visible. This screen reads completed results, while the
-live screen displays the current interactive session.
+**Experiments** opens with the main comparison: Source EMA (labeled source only)
+versus teacher–student (also uses unlabeled target data). Select a target condition
+to see its difference in macro F1, in percentage points, and how many faulty
+recordings each method detects (fault recall). The across-target comparison stays
+visible separately. **Show all four methods** adds the initial source model and
+the extra-source control, along with balanced accuracy and healthy false alarms.
+The values and seed standard deviations come from the original saved study, not
+from the current interactive run.
 
 **Saved sessions** lists prediction, inspection and training jobs across app
 restarts. Select a completed run to read its summary. **Use teacher model** sends
@@ -214,14 +224,21 @@ rejects incompatible checkpoints and malformed recordings, and runs 10 real
 training epochs. It verifies exact teacher tensors and source order against the
 frozen run, reopens a completed model in a new window, checks exported report
 contents and cancels a second real run when closing the app. It saves PNGs through
-the real button, including during training. Both integration checks require the
-local datasets and GPU; the unit tests also cover offline report and history logic.
-The 1.0 acceptance run passed all 40 unit tests and the quick native UI check at
-125% Qt scaling. The compact prediction check uses a 1024 × 670 logical window.
+the real button, including during training. Both integration checks require local
+recordings and a CUDA GPU; the full check also requires the prepared training
+archives. The compact prediction check uses a 1024 × 670 logical window. Unit
+tests cover offline reports, saved history, missing demo files and worker launch
+failure.
 
-Evidence and screenshots are written to `outputs/desktop_ui_checks/`. The
-offscreen test registers Windows fonts explicitly so its rendering matches the
-desktop style. It is an actual Qt render, not an HTML mockup.
+Release 1.0.1 passed all 48 unit tests, the full Windows desktop check on the
+RTX 3060 laptop, and the quick check at 125% Qt scaling. The full run completed
+730 source updates and reproduced the frozen teacher tensors and source batch
+sequence exactly.
+
+Each check writes evidence to its own subfolder in `outputs/desktop_ui_checks/`.
+Its session files stay under `outputs/desktop_sessions/.verification/`, outside
+the normal Saved sessions list. The check uses actual Qt rendering with the
+Windows fonts registered, not an HTML mockup.
 
 If startup fails with no console, details are saved in
 `outputs/desktop_startup_error.txt`. Reinstall the optional desktop dependency

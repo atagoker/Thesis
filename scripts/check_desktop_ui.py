@@ -1,6 +1,7 @@
 """Exercise the real native UI and local worker; save screenshots and checks."""
 
 import csv
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -8,6 +9,7 @@ import shutil
 import sys
 import time
 from unittest.mock import patch
+from uuid import uuid4
 from zipfile import ZipFile
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -18,17 +20,21 @@ from PySide6.QtCore import QPoint, Qt, QTimer
 from PySide6.QtGui import QImage
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QMessageBox
-from thesisui.data import ROOT, read_json
+from thesisui.data import ROOT, SESSION_ROOT, read_json
 from thesisui.window import MainWindow, create_application
 
 
 def main():
     app = create_application()
-    window = MainWindow(auto_health=False, settings=False)
+    run_id = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S") + "_" + uuid4().hex[:8]
+    directory = ROOT / "outputs/desktop_ui_checks" / run_id
+    directory.mkdir(parents=True, exist_ok=False)
+    session_root = SESSION_ROOT / ".verification" / run_id
+    window = MainWindow(auto_health=False, settings=False, session_root=session_root,
+                        export_directory=directory / "png_exports", report_directory=directory / "reports")
     window.resize(1460, 980)
     window.show()
-    directory = ROOT / "outputs/desktop_ui_checks"
-    directory.mkdir(parents=True, exist_ok=True)
+    print(f"Native desktop check · evidence: {directory}", flush=True)
     events = []
     window.controller.event.connect(events.append)
 
@@ -65,6 +71,9 @@ def main():
     window.start_job("health", [])
     wait_job()
     assert any(e["event"] == "health" and e["cuda"] for e in events)
+    assert all(button.isEnabled() for button in window.demo_buttons)
+    if "--quick" not in sys.argv:
+        assert "Prediction and training files found" in window.demo_note.text()
     capture("overview.png")
     window.demo_buttons[0].click()
     QTest.mouseClick(window.signal_page.predict, Qt.MouseButton.LeftButton)
@@ -93,6 +102,24 @@ def main():
     assert page.rect().contains(page.window_scores.mapTo(page, page.window_scores.rect().bottomRight()))
     capture("prediction_compact.png")
     window.resize(1460, 980)
+    print("Paderborn healthy/faulty CUDA predictions and compact score view passed.", flush=True)
+
+    def check_experiments():
+        window.navigate(3)
+        page = window.experiments_page
+        assert page.table.rowCount() == 2
+        assert page.table.horizontalHeaderItem(2).text() == "Fault recall"
+        capture("experiments.png")
+        page.target.setCurrentIndex(page.target.findData("N15_M07_F04"))
+        assert "-1.80 percentage points" in page.delta.text()
+        assert page.table.item(1, 2).text().startswith("21.33")
+        capture("experiments_reduced_force.png")
+        page.show_all.click()
+        assert page.table.rowCount() == 4
+        capture("experiments_all_controls.png")
+        page.show_all.click()
+        assert page.table.rowCount() == 2
+
     if "--quick" in sys.argv:
         QTest.mouseClick(window.signal_page.inspect, Qt.MouseButton.LeftButton)
         wait_job()
@@ -111,9 +138,8 @@ def main():
         window.resize(1100, 760)
         capture("overview_compact.png")
         window.resize(1460, 980)
-        window.navigate(3)
-        capture("experiments.png")
-        print("QUICK UI CHECK PASSED: Paderborn/CWRU prediction, inspect/reset states and compact layout.", flush=True)
+        check_experiments()
+        print("QUICK UI CHECK PASSED: Paderborn/CWRU prediction, inspect/reset states, compact layout and experiment controls.", flush=True)
         window.close()
         settle(50)
         return
@@ -149,6 +175,7 @@ def main():
     window.signal_page.inspect.click()
     wait_job(expect_error=True)
     assert "Cannot read this MATLAB recording" in window.signal_page.score.text()
+    print("CPU inference, prediction ZIP, and invalid input handling passed.", flush=True)
     window.navigate(2)
     window.training_page.epochs.setValue(10)
     saved = {"training": False, "exported_while_busy": False}
@@ -183,7 +210,7 @@ def main():
         assert "Acceptance is not accuracy" in exported.read("summary.txt").decode()
         assert len(list(csv.DictReader(exported.read("history.csv").decode().splitlines()))) == 10
     capture("saved_sessions.png")
-    reopened = MainWindow(auto_health=False, settings=False)
+    reopened = MainWindow(auto_health=False, settings=False, session_root=session_root)
     reopened.gpu_timer.stop()
     reopened.show_session(training_session)
     reopened.session_page.teacher_button.click()
@@ -198,6 +225,7 @@ def main():
     frozen = read_json(ROOT / "outputs/paderborn_commissioning_v1/training_complete.json")
     reference_control = next(r for r in frozen["runs"] if r["seed"] == 7 and r["condition"] == "N09_M07_F10")
     assert completed["source_sequence_sha256"] == reference_control["source_sequence_sha256"]
+    print("Ten real training epochs, exact reference replay, report ZIP and saved model reopening passed.", flush=True)
     # Cancellation is tested on another real run, not by pretending a finished task stopped.
     cancel_on_batch = {"enabled": True}
 
@@ -219,8 +247,7 @@ def main():
     assert not window.training_page.open_result.isEnabled()
     assert not window.isVisible()
     window.show()  # Only to capture the final experiments view, after closing was verified.
-    window.navigate(3)
-    capture("experiments.png")
+    check_experiments()
     report = {"native_qt_widgets": True, "browser_or_server_used": False,
               "cuda_health_passed": True, "healthy_prediction": healthy["predicted_class"],
               "faulty_prediction": faulty["predicted_class"], "real_training_epochs": 10,
@@ -232,6 +259,7 @@ def main():
               "cpu_prediction_passed": True, "compact_window_scores_fit": True,
               "incompatible_checkpoint_rejected": True, "malformed_recording_rejected": True,
               "session_reopened_and_teacher_selected": True, "report_exports_verified": True,
+              "matched_experiments_and_all_controls_passed": True,
               "screenshots": [p.name for p in directory.glob("*.png")],
               "training_session": str(training_session)}
     (directory / "verification.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

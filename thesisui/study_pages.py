@@ -2,12 +2,12 @@
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QComboBox, QGridLayout, QHBoxLayout, QHeaderView, QProgressBar,
+from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QHeaderView, QProgressBar,
                              QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from thesisui import theme as t
-from thesisui.data import METHOD_NAMES, TARGETS, TARGET_NAMES, summary
-from thesisui.plots import Plot
+from thesisui.data import MATCHED_METHODS, METHOD_NAMES, TARGETS, TARGET_NAMES, summary, target_comparison
+from thesisui.plots import ComparisonPlot, Plot
 from thesisui.widgets import Metric, button, label, panel
 
 
@@ -136,6 +136,8 @@ class TrainingPage(QWidget):
             self.phase.setText(f"Complete · {item['updates']} updates · teacher checkpoint saved")
             self.explanation.setText("Saved: " + item["checkpoint"])
         elif event in {"error", "cancelled"}:
+            self.last_checkpoint = None
+            self.open_result.setEnabled(False)
             self.phase.setText(("Cancelled · " if event == "cancelled" else "Failed · ") + item["message"])
 
     def set_busy(self, busy):
@@ -144,62 +146,105 @@ class TrainingPage(QWidget):
 
 
 class ExperimentsPage(QWidget):
+    CORE_METRICS = (("Macro F1", "macro_f1"), ("Fault recall", "fault_recall"))
+    EXTRA_METRICS = (("Balanced accuracy", "balanced_accuracy"), ("Healthy false alarms", "healthy_false_positive_rate"))
+    TABLE_ROW_HEIGHT = 32
+    METHOD_DETAILS = {
+        "source_only": "Starting model, before additional training.",
+        "continued_source": "Same additional source training as the matched methods, without EMA.",
+        "source_ema": "Labeled source data only, with exponential moving average (EMA) of model weights.",
+        "teacher_student": "Same source updates and EMA, plus learning from pseudo-labels on unlabeled target data.",
+    }
+
     def __init__(self):
         super().__init__()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(14)
+        layout.setSpacing(9)
         controls = QHBoxLayout()
-        controls.addWidget(label("Paderborn · published commissioning study", "SectionTitle"))
+        controls.addWidget(label("Paderborn · saved exploratory study", "SectionTitle", True), 1)
         controls.addStretch()
         self.target = QComboBox()
         for code in TARGETS:
             self.target.addItem(TARGET_NAMES[code], code)
+        self.target.setAccessibleName("Operating condition")
         controls.addWidget(self.target)
+        self.show_all = button("Show all four methods")
+        self.show_all.setCheckable(True)
+        controls.addWidget(self.show_all)
         layout.addLayout(controls)
-        layout.addWidget(label("SAVED RESULTS · 3 seeds · fixed bearing split · recording-level metrics", "Eyebrow"))
-        self.chart = Plot("Macro F1 by method", "", "Macro F1 (%)", 275)
+        self.comparison_note = label("", "Subtitle", True)
+        layout.addWidget(self.comparison_note)
+        self.delta = label("", "SectionTitle", True)
+        self.delta.setStyleSheet(f"color:{t.CYAN};")
+        self.delta.setToolTip("Teacher–student minus Source EMA, calculated before rounding the two displayed scores.")
+        layout.addWidget(self.delta)
+        self.chart = ComparisonPlot("Mean macro F1 by method", "", "Macro F1 (%)", 160)
         layout.addWidget(self.chart, 1)
-        self.table = QTableWidget(4, 5)
-        self.table.setHorizontalHeaderLabels(["Method", "Macro F1", "Balanced accuracy", "Fault recall", "Healthy FPR"])
+        self.table = QTableWidget()
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.table.verticalHeader().hide()
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.setAlternatingRowColors(True)
-        self.table.setMinimumHeight(200)
         layout.addWidget(self.table)
+        layout.addWidget(label("Mean ± standard deviation across 3 seeds. Fault recall is the share of faulty recordings detected.",
+                               "Subtitle", True))
         self.finding = label("", "Subtitle", True)
         self.finding.setStyleSheet(f"color:{t.AMBER};")
         layout.addWidget(self.finding)
         layout.addWidget(label("Exploratory evidence: one held-out healthy bearing. Seed variability does not measure population uncertainty. "
                                "These saved results are distinct from a live training session.", "Subtitle", True))
         self.target.currentIndexChanged.connect(self.refresh)
+        self.show_all.toggled.connect(self.refresh)
         self.refresh()
 
-    def refresh(self):
+    @staticmethod
+    def macro_f1_gap(teacher, control):
+        value = round(100 * (teacher - control), 2)
+        return f"{value:+.2f}" if value else "0.00"
+
+    def refresh(self, *_):
         data = summary()
         target = self.target.currentData()
-        self.chart.comparison(data, target)
-        rows = {r["method"]: r for r in data.get("summary", []) if r["scope"] == "target" and r["adaptation_target"] == target}
-        for row_index, (method, name) in enumerate(METHOD_NAMES.items()):
-            values = [name]
-            r = rows.get(method)
-            for key in ["macro_f1", "balanced_accuracy", "fault_recall", "healthy_false_positive_rate"]:
-                values.append(f"{r[key+'_mean']*100:.2f} ± {r[key+'_sd']*100:.2f}%" if r else "Unavailable")
+        expanded = self.show_all.isChecked()
+        methods = tuple(METHOD_NAMES) if expanded else MATCHED_METHODS
+        metrics = self.CORE_METRICS + self.EXTRA_METRICS if expanded else self.CORE_METRICS
+        self.show_all.setText("Show main comparison" if expanded else "Show all four methods")
+        self.comparison_note.setText("Initial source is the starting model. Extra source adds the same amount of source training, without EMA."
+                                     if expanded else "Both use the same additional source training and weight averaging (EMA). Only teacher–student also learns from unlabeled target data.")
+        self.chart.comparison(data, target, methods=methods)
+        rows = target_comparison(data, target)
+        teacher = rows.get("teacher_student", {}).get("macro_f1_mean")
+        control = rows.get("source_ema", {}).get("macro_f1_mean")
+        if teacher is not None and control is not None:
+            self.delta.setText(f"Selected condition · Teacher–student minus Source EMA: {self.macro_f1_gap(teacher, control)} percentage points in macro F1")
+        else:
+            self.delta.setText("Selected condition · matched comparison unavailable")
+        self.table.setRowCount(len(methods))
+        self.table.setColumnCount(len(metrics) + 1)
+        self.table.setHorizontalHeaderLabels(["Method", *(title for title, _ in metrics)])
+        for row_index, method in enumerate(methods):
+            values = [METHOD_NAMES[method]]
+            row = rows.get(method, {})
+            for _, key in metrics:
+                mean, deviation = row.get(key + "_mean"), row.get(key + "_sd")
+                values.append(f"{mean*100:.2f} ± {deviation*100:.2f}%" if mean is not None and deviation is not None else "Unavailable")
             for col, value in enumerate(values):
                 item = QTableWidgetItem(value)
                 if col:
                     item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                else:
+                    item.setToolTip(self.METHOD_DETAILS[method])
                 if method == "teacher_student":
                     item.setForeground(QColor(t.PURPLE))
                 self.table.setItem(row_index, col, item)
-            self.table.setRowHeight(row_index, 38)
+            self.table.setRowHeight(row_index, self.TABLE_ROW_HEIGHT)
+        self.table.setFixedHeight(self.table.horizontalHeader().sizeHint().height() + self.TABLE_ROW_HEIGHT * len(methods) + 3)
         means = data.get("overall_target_macro_f1", {})
         teacher, ema = means.get("teacher_student"), means.get("source_ema")
         if teacher is not None and ema is not None:
-            comparison = ("Teacher–student was below the matched EMA control in this saved study." if teacher < ema else
-                          "These are exploratory results; compare individual conditions before drawing a conclusion.")
-            self.finding.setText(f"Mean across all targets: teacher–student {teacher:.2%} vs source EMA {ema:.2%}. {comparison}")
+            self.finding.setText(f"Across all targets · teacher–student {teacher:.2%} vs Source EMA {ema:.2%} "
+                                 f"({self.macro_f1_gap(teacher, ema)} percentage points).")
         else:
             self.finding.setText("No saved study results found. See the setup and data restoration guide.")

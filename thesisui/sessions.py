@@ -11,9 +11,8 @@ from uuid import uuid4
 from zipfile import BadZipFile, ZipFile, ZIP_DEFLATED
 
 from thesisui.branding import APP_NAME, APP_VERSION
-from thesisui.data import ROOT, TARGET_NAMES, read_json
+from thesisui.data import ROOT, SESSION_ROOT, TARGET_NAMES, read_json
 
-SESSION_ROOT = ROOT / "outputs/desktop_sessions"
 EXPORT_ROOT = ROOT / "outputs/report_exports"
 ARTIFACTS = {"predict": ("prediction.json", "window_predictions.npz"),
              "train": ("completed.json", "run_manifest.json", "history.csv", "teacher.pt"),
@@ -102,7 +101,8 @@ def list_sessions(root=SESSION_ROOT):
     if not root.is_dir():
         return []
     return [read_session(folder) for folder in sorted(root.iterdir(), reverse=True)
-            if folder.is_dir() and folder.resolve().parent == root and folder.resolve() == folder]
+            if not folder.name.startswith(".") and folder.is_dir()
+            and folder.resolve().parent == root and folder.resolve() == folder]
 
 
 def report_text(session):

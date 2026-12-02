@@ -5,7 +5,7 @@ import sys
 
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, Signal
 
-from thesisui.data import ROOT, decode_event, make_session, write_job_status
+from thesisui.data import ROOT, SESSION_ROOT, decode_event, make_session, write_job_status
 
 
 class JobController(QObject):
@@ -14,8 +14,9 @@ class JobController(QObject):
     busy_changed = Signal(bool)
     completed = Signal(bool, str)
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, session_root=SESSION_ROOT):
         super().__init__(parent)
+        self.session_root = session_root
         self.process = QProcess(self)
         self.process.setWorkingDirectory(str(ROOT))
         environment = QProcessEnvironment.systemEnvironment()
@@ -39,7 +40,7 @@ class JobController(QObject):
         if self.busy:
             raise RuntimeError("A local task is already running.")
         self.action = action
-        self.session = None if action == "health" else make_session(action)
+        self.session = None if action == "health" else make_session(action, self.session_root)
         args = ["-u", str(ROOT / "scripts/desktop_worker.py"), action]
         if self.session:
             args.extend(["--session", str(self.session)])
@@ -82,7 +83,9 @@ class JobController(QObject):
     def failed_to_start(self, error):
         if error == QProcess.ProcessError.FailedToStart:
             self.had_error = True
-            self.log.emit("Could not start the Python worker: " + self.process.errorString())
+            message = "Could not start the Python worker. Check the thesis Python environment and relaunch AtaScope."
+            self.event.emit({"event": "error", "message": message,
+                             "detail": f"{message} {self.process.errorString()}"})
             self.record_failure("failed")
             self.busy = False
             self.busy_changed.emit(False)

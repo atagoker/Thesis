@@ -13,7 +13,8 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QFrame, QGridLayout, 
 
 from thesisui import theme as t
 from thesisui.branding import APP_NAME, APP_VERSION
-from thesisui.data import ROOT, dataset_summary, summary, training_requirements
+from thesisui.data import (ROOT, TARGETS, dataset_summary, prediction_demo_requirements,
+                           summary, training_requirements)
 from thesisui.exporting import save_widget_png, snapshot_path
 from thesisui.jobs import JobController
 from thesisui.plots import Plot
@@ -26,7 +27,7 @@ from thesisui.widgets import Metric, WaveMark, button, label, panel
 PAGES = [("Overview", "Your diagnostic workspace", "Models, data and the latest measured findings."),
          ("Signal & prediction", "Inspect a bearing recording", "View real vibration signals and run your local PyTorch models."),
          ("Live commissioning", "Watch the model learn", "Real batch progress, pseudo-label acceptance and training curves."),
-         ("Experiments", "Compare the measured results", "Explore all four methods on the same held-out bearings."),
+         ("Experiments", "Did unlabeled target data help?", "Compare teacher–student with the matched source-only control on the same held-out bearings."),
          ("Saved sessions", "Reopen your results", "Review past runs, reuse a teacher model, or export a report for sharing.")]
 
 
@@ -50,7 +51,7 @@ class MainWindow(QMainWindow):
         self.event_count = 0
         self.png_export_directory = Path(export_directory) if export_directory is not None else ROOT / "outputs/presentation_exports"
         self.last_png_export = None
-        self.controller = JobController(self)
+        self.controller = JobController(self, session_root=self.session_root)
         self.controller.event.connect(self.handle_event)
         self.controller.log.connect(self.append_log)
         self.controller.busy_changed.connect(self.set_busy)
@@ -218,13 +219,35 @@ class MainWindow(QMainWindow):
             self.splitter.setSizes([max(300, self.splitter.height() - 160), 160])
 
     def show_help(self):
-        QMessageBox.information(self, f"{APP_NAME} · Demo & help",
+        missing = self.update_demo_readiness()
+        dialog = QMessageBox(QMessageBox.Icon.Information, f"{APP_NAME} · Demo & help",
             "1. On Overview select Healthy demo, then Run prediction.\n"
             "2. Select Faulty example and run again with the same model. Switch between Waveform and Window scores.\n"
             "3. In Live commissioning choose reduced speed, seed 7 and 10 epochs. Start and watch real training events.\n"
             "4. In Saved sessions reuse the teacher or export its report. Compare the saved methods on Experiments.\n\n"
             "Save PNG captures the visible app screen. Scores are not calibrated failure risks. "
-            "The demo requires the project's local examples and prepared checkpoints. See reports/DESKTOP_UI.md for setup.")
+            + ("Some demo files are missing. Expand Show Details for the list. " if missing
+               else "The demo input files were found on this computer. ")
+            + "See reports/DESKTOP_UI.md for setup.", QMessageBox.StandardButton.Ok, self)
+        if missing:
+            dialog.setDetailedText("Missing or unavailable demo inputs:\n\n" + "\n".join(missing))
+        dialog.exec()
+
+    def update_demo_readiness(self):
+        prediction = [prediction_demo_requirements(faulty) for faulty in (False, True)]
+        training = training_requirements(TARGETS[0], 7)
+        for widget, missing in zip(self.demo_buttons, prediction):
+            widget.setEnabled(not self.controller.busy and not missing)
+            widget.setToolTip("Missing: " + "; ".join(missing) if missing else
+                              "Load the saved reduced-speed, seed 7 teacher and this example.")
+        if any(prediction):
+            status = "Prediction files missing · see Demo & help"
+        elif training:
+            status = "Prediction files found · training inputs missing"
+        else:
+            status = "Prediction and training files found"
+        self.demo_note.setText("Teacher demo · 900 rpm · seed 7\n" + status)
+        return list(dict.fromkeys([*prediction[0], *prediction[1], *training]))
 
     def preference_widgets(self):
         p, train = self.signal_page, self.training_page
@@ -298,7 +321,8 @@ class MainWindow(QMainWindow):
         top.addWidget(open_training)
         body.addLayout(top)
         demo = QHBoxLayout()
-        demo.addWidget(label("Teacher demo · Paderborn, reduced speed, seed 7", "Subtitle", True), 1)
+        self.demo_note = label("", "Subtitle", True)
+        demo.addWidget(self.demo_note, 1)
         self.demo_buttons = []
         for title, faulty in [("Healthy demo", False), ("Faulty demo", True)]:
             entry = button(title)
@@ -321,10 +345,13 @@ class MainWindow(QMainWindow):
             metrics.addWidget(widget, 1)
         layout.addLayout(metrics)
         row = QHBoxLayout()
-        chart_panel, chart_layout = panel("Measured experiment results", "Saved Paderborn study · three targets × three seeds")
+        chart_panel, chart_layout = panel("Did target data help?", "Saved Paderborn study · three targets × three seeds")
         comparison = Plot("", "", "Recording macro F1 (%)", 255)
         comparison.comparison(evaluation)
         chart_layout.addWidget(comparison)
+        open_experiments = button("Open experiment comparison")
+        open_experiments.clicked.connect(lambda: self.navigate(3))
+        chart_layout.addWidget(open_experiments)
         row.addWidget(chart_panel, 3)
         flow, flow_layout = panel("How commissioning works")
         for title, subtitle, color in [
@@ -349,13 +376,17 @@ class MainWindow(QMainWindow):
         _, title, subtitle = PAGES[index]
         self.page_title.setText(title)
         self.page_subtitle.setText(subtitle)
+        if index == 0:
+            self.update_demo_readiness()
         if index == 4:
             self.session_page.refresh()
 
     def start_demo(self, faulty):
-        if not self.controller.busy:
+        if not self.controller.busy and not prediction_demo_requirements(faulty):
             self.signal_page.load_demo(faulty)
             self.navigate(1)
+        else:
+            self.update_demo_readiness()
 
     def start_job(self, action, arguments):
         if self.controller.busy:
@@ -391,18 +422,23 @@ class MainWindow(QMainWindow):
     def start_error(self, action, message):
         self.stage_label.setText("Could not start · see page for details")
         self.append_log(message)
+        self.show_job_error(action, message)
+
+    def show_job_error(self, action, message):
         if action in {"inspect", "predict"}:
             self.signal_page.handle({"event": "error", "message": message})
         elif action == "train":
             self.training_page.handle({"event": "error", "message": message})
+        elif action == "health":
+            self.device_label.setText("Compute check failed · see activity log")
+            self.device_metric.update_value("Unavailable", "Check the thesis Python environment")
 
     def set_busy(self, busy):
         self.stop.setEnabled(busy)
         self.signal_page.set_busy(busy)
         self.training_page.set_busy(busy)
         self.session_page.set_busy(busy)
-        for widget in self.demo_buttons:
-            widget.setEnabled(not busy)
+        self.update_demo_readiness()
         self.badge.setText("LOCAL · WORKING" if busy else "LOCAL · READY")
         self.badge.setStyleSheet(f"background:{t.ACTIVE_BG if busy else t.SUCCESS_BG};color:{t.CYAN if busy else t.GREEN};")
         self.run_state.setText(f"Active task: {self.active_action}" if busy else "Ready for your next recording")
@@ -426,6 +462,8 @@ class MainWindow(QMainWindow):
             self.latest_session = self.controller.session
         elif event == "error":
             self.append_log(item.get("detail", item["message"]))
+            if self.active_action == "health":
+                self.show_job_error("health", item["message"])
         if self.active_action in {"inspect", "predict"}:
             self.signal_page.handle(item)
         if self.active_action == "train":

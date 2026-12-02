@@ -3,9 +3,11 @@
 import numpy as np
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
+from PySide6.QtCore import QSize
 from PySide6.QtWidgets import QSizePolicy
 
 from thesisui import theme as t
+from thesisui.data import MATCHED_METHODS, METHOD_NAMES, target_comparison
 
 
 class Plot(FigureCanvasQTAgg):
@@ -73,24 +75,33 @@ class Plot(FigureCanvasQTAgg):
         self.ax.set_xlim(.5, max(2, len(values) + .5))
         self.draw_idle()
 
-    def comparison(self, summary, target=None):
-        from thesisui.data import METHOD_NAMES
+    def comparison(self, summary, target=None, methods=MATCHED_METHODS):
         self.reset()
-        methods = list(METHOD_NAMES)
-        colors = [t.BLUE, t.AMBER, t.GREEN, t.PURPLE]
+        colors = dict(zip(METHOD_NAMES, (t.BLUE, t.AMBER, t.GREEN, t.PURPLE)))
         if target is None:
             values = summary.get("overall_target_macro_f1", {})
         else:
-            values = {r["method"]: r["macro_f1_mean"] for r in summary.get("summary", [])
-                      if r["scope"] == "target" and r["adaptation_target"] == target}
-        if not values:
-            self.placeholder("Published experiment metrics are not available yet.")
+            values = {method: row.get("macro_f1_mean") for method, row in target_comparison(summary, target).items()}
+        if not any(values.get(method) is not None for method in methods):
+            self.placeholder("No saved experiment metrics for this selection.")
             return
-        heights = [100 * values.get(m, 0) for m in methods]
-        self.ax.bar(range(4), heights, color=colors, width=.5, alpha=1.)
-        for i, value in enumerate(heights):
-            self.ax.text(i, value + 3, f"{value:.2f}%", ha="center", color=t.TEXT, fontsize=10)
-        self.ax.set_xticks(range(4), [METHOD_NAMES[m] for m in methods], color=t.MUTED, fontsize=9)
+        for index, method in enumerate(methods):
+            value = values.get(method)
+            if value is None:
+                self.ax.text(index, 5, "Unavailable", ha="center", color=t.MUTED, fontsize=9)
+                continue
+            height = 100 * value
+            self.ax.bar(index, height, color=colors[method], width=.48)
+            self.ax.text(index, height + 3, f"{height:.2f}%", ha="center", color=t.TEXT, fontsize=10)
+        self.ax.set_xlim(-.5, len(methods) - .5)
+        self.ax.set_xticks(range(len(methods)), [METHOD_NAMES[m] for m in methods], color=t.MUTED, fontsize=9)
         self.ax.set_ylim(0, 114)
         self.ax.set_yticks([0, 25, 50, 75, 100])
         self.draw_idle()
+
+
+class ComparisonPlot(Plot):
+    def sizeHint(self):
+        # Keep the layout hint independent of the last render size so the
+        # chart can grow and shrink without forcing the results table off-screen.
+        return QSize(600, self.minimumHeight())

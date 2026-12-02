@@ -10,7 +10,7 @@ import traceback
 
 os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from thesisui.data import ROOT, TARGETS, encode_event, source_checkpoint, write_job_status
+from thesisui.data import ROOT, SESSION_ROOT, TARGETS, encode_event, source_checkpoint, write_job_status
 from thesisui.training import TrainingCancelled
 
 SESSION = None
@@ -26,7 +26,8 @@ def emit(event_type, **fields):
 
 def session_path(value):
     path = Path(value).resolve()
-    if not path.is_relative_to((ROOT / "outputs/desktop_sessions").resolve()):
+    root = SESSION_ROOT.resolve()
+    if path == root or not path.is_relative_to(root):
         raise ValueError("Desktop job output must be inside outputs/desktop_sessions.")
     path.mkdir(parents=True, exist_ok=True)
     if (path / "job.json").exists():

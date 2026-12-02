@@ -5,7 +5,7 @@ Working Python/PyTorch prototype for **Implementation of Label-Free Teacher–St
 Repository: [atagoker/Thesis](https://github.com/atagoker/Thesis), default branch
 `master`. This is a BSc research prototype, not a production diagnostic system.
 
-## AtaScope 1.0 — native desktop app
+## AtaScope 1.0.1 — native desktop app
 
 Double-click **[Launch_AtaScope.bat](Launch_AtaScope.bat)** to open AtaScope, a
 native Windows/Qt interface with a dark background. It shows real signal plots,
@@ -19,7 +19,9 @@ It runs as a Windows desktop window; no browser or web server is used.
 .\.venv\Scripts\python.exe scripts\desktop_app.py
 ```
 
-On an already prepared computer, start on **Overview → Healthy demo**. See
+On an already prepared computer, start on **Overview → Healthy demo**. The
+Overview checks that the demo files are present. Open **Demo & help** for the
+missing-file list if setup is incomplete. See
 [the desktop guide](reports/DESKTOP_UI.md) for setup, the teacher demonstration,
 controls, cancellation, reporting and end-to-end verification. Interactive runs save to separate
 `outputs/desktop_sessions/` folders and preserve the frozen research evidence.

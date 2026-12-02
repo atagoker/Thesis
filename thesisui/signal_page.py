@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QComboBox, QFileDialog, QFormLayout, QHBoxLayout,
                              QSpinBox, QTabWidget, QVBoxLayout, QWidget)
 
 from thesisui import theme as t
-from thesisui.data import ROOT, TARGETS, TARGET_NAMES, checkpoint_choices
+from thesisui.data import ROOT, TARGETS, TARGET_NAMES, checkpoint_choices, paderborn_example_path
 from thesisui.plots import Plot
 from thesisui.sessions import list_sessions, SESSION_ROOT
 from thesisui.widgets import button, form_field, label, panel
@@ -275,8 +275,7 @@ class SignalPage(QWidget):
 
     def example(self, faulty):
         if self.dataset.currentData() == "paderborn":
-            bearing = "KA22" if faulty else "K006"
-            path = ROOT / "data/raw/paderborn" / bearing / f"{self.target.currentData()}_{bearing}_1.mat"
+            path = paderborn_example_path(self.target.currentData(), faulty)
         else:
             index = 138 if faulty else 97
             path = ROOT / "data/raw/cwru48" / f"{index}.mat"
