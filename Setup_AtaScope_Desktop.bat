@@ -2,7 +2,7 @@
 setlocal
 cd /d "%~dp0"
 if not exist ".venv\Scripts\python.exe" (
-    echo Create the thesis environment first. See START_HERE.md.
+    echo Create the thesis environment first. See README.md.
     pause
     exit /b 1
 )
@@ -15,7 +15,7 @@ if errorlevel 1 (
 )
 ".venv\Scripts\python.exe" -m pip check
 if errorlevel 1 (
-    echo The environment has dependency conflicts. See START_HERE.md.
+    echo The environment has dependency conflicts. See README.md.
     pause
     exit /b 1
 )

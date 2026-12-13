@@ -15,7 +15,7 @@ def main():
         for path in (ROOT / directory).rglob("*"):
             if path.is_file() and "__pycache__" not in path.parts:
                 selected.add(path)
-    for name in ["README.md", "START_HERE.md", "requirements.txt", "requirements-torch.txt", "requirements-lock.txt", ".gitignore"]:
+    for name in ["README.md", "requirements.txt", "requirements-torch.txt", "requirements-lock.txt", ".gitignore"]:
         selected.add(ROOT / name)
     for path in (ROOT / "outputs/pilot_v1").rglob("*"):
         if path.is_file() and "verification_replay" not in path.parts:

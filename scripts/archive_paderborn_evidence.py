@@ -14,12 +14,14 @@ def main():
     for directory in ["thesislib"]:
         files.update((ROOT / directory).glob("*.py"))
     files.add(ROOT / "tests/test_paderborn.py")
-    for name in ["README.md", "START_HERE.md", "requirements.txt", "requirements-torch.txt", "requirements-lock.txt",
+    for name in ["README.md", "requirements.txt", "requirements-torch.txt", "requirements-lock.txt",
                  "configs/paderborn_baseline_v1.json", "reports/PADERBORN_PROTOCOL_V1.md",
-                 "reports/PADERBORN_BASELINE_RESULTS.md", "reports/PADERBORN_START_HERE.md", "reports/THESIS_PROGRESS.md",
                  "data/manifests/paderborn_import.json", "data/manifests/paderborn_v1_summary.json",
                  "data/manifests/paderborn_v1_records.csv"]:
         files.add(ROOT / name)
+    generated_report = ROOT / "reports/PADERBORN_BASELINE_RESULTS.md"
+    if generated_report.is_file():
+        files.add(generated_report)
     for name in ["import_paderborn_archives.py", "inspect_paderborn_import.py", "prepare_paderborn.py",
                  "train_paderborn_baseline.py", "evaluate_paderborn_baseline.py", "predict_paderborn.py",
                  "archive_paderborn_evidence.py"]:

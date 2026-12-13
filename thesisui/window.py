@@ -228,7 +228,7 @@ class MainWindow(QMainWindow):
             "Save PNG captures the visible app screen. Scores are not calibrated failure risks. "
             + ("Some demo files are missing. Expand Show Details for the list. " if missing
                else "The demo input files were found on this computer. ")
-            + "See reports/DESKTOP_UI.md for setup.", QMessageBox.StandardButton.Ok, self)
+            + "See README.md for setup.", QMessageBox.StandardButton.Ok, self)
         if missing:
             dialog.setDetailedText("Missing or unavailable demo inputs:\n\n" + "\n".join(missing))
         dialog.exec()

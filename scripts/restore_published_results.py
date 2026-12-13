@@ -48,7 +48,7 @@ def main():
                 raise RuntimeError(f"Restored file verification failed: {destination}")
             copied += 1
     print(f"Verified {len(operations)} evidence files; restored {copied}; existing matches preserved.")
-    print("Raw datasets and prepared training/evaluation inputs are still separate; see results/README.md.")
+    print("Raw datasets and prepared training/evaluation inputs are still separate; see README.md.")
 
 
 if __name__ == "__main__":
